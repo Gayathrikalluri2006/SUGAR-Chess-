@@ -418,7 +418,7 @@ function Scene(props: Board3DProps) {
       />
       <pointLight position={[-6, 4, -6]} color={dimension.accent} intensity={30} distance={20} />
       <pointLight position={[6, 3, -4]} color={dimension.accent2} intensity={20} distance={18} />
-      <Environment resolution={256}>
+      <Environment key={dimension.id} resolution={256}>
         <Lightformer form="rect" intensity={3} color={dimension.accent} position={[0, 6, -8]} scale={[12, 4, 1]} />
         <Lightformer form="rect" intensity={2} color={dimension.accent2} position={[-8, 3, 0]} rotation-y={Math.PI / 2} scale={[10, 3, 1]} />
         <Lightformer form="ring" intensity={4} color="#ffffff" position={[0, 8, 4]} scale={4} />

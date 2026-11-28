@@ -61,7 +61,7 @@ export function GameShell(props: GameShellProps) {
         aria-hidden="true"
       />
 
-      <header className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 p-3 md:p-4">
+      <header className="pointer-events-none absolute inset-x-0 top-0 z-40 flex items-center justify-between gap-2 p-3 md:p-4">
         <div className="pointer-events-auto flex min-w-0 items-center gap-2">
           <Link
             href="/"
