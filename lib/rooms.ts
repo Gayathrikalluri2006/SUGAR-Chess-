@@ -27,40 +27,11 @@ const MAX_CHAT = 60
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
 let client: Redis | null = null
-let warnedAboutMemoryStore = false
-
-const memoryRooms = new Map<string, StoredRoom>()
-const memoryChats = new Map<string, ChatMessage[]>()
-const memorySeen = new Map<string, number>()
-
-function redisUrl() {
-  return process.env.KV_REST_API_URL ?? process.env.UPSTASH_REDIS_REST_URL
-}
-
-function redisToken() {
-  return process.env.KV_REST_API_TOKEN ?? process.env.UPSTASH_REDIS_REST_TOKEN
-}
-
-function hasRedisConfig() {
-  return Boolean(redisUrl() && redisToken())
-}
-
 function redis() {
   if (!client) {
-    const url = redisUrl()
-    const token = redisToken()
-    if (!url || !token) {
-      if (!warnedAboutMemoryStore) {
-        warnedAboutMemoryStore = true
-        console.warn(
-          'Redis is not configured. Using an in-memory room store; rooms will not persist across server restarts or deployments.',
-        )
-      }
-      throw new Error('Redis is not configured')
-    }
     client = new Redis({
-      url,
-      token,
+      url: process.env.KV_REST_API_URL!,
+      token: process.env.KV_REST_API_TOKEN!,
     })
   }
   return client
@@ -98,15 +69,10 @@ export function sideForPlayer(room: StoredRoom, playerId: unknown): Side | null 
 }
 
 export async function loadRoom(code: string) {
-  if (!hasRedisConfig()) return memoryRooms.get(code) ?? null
   return redis().get<StoredRoom>(roomKey(code))
 }
 
 export async function saveRoom(room: StoredRoom) {
-  if (!hasRedisConfig()) {
-    memoryRooms.set(room.code, structuredClone(room))
-    return
-  }
   await redis().set(roomKey(room.code), room, { ex: ROOM_TTL_SECONDS })
 }
 
@@ -130,13 +96,7 @@ export async function createRoom(name: string, preferred: Side | 'random') {
       round: 1,
       createdAt: Date.now(),
     }
-    let ok: unknown
-    if (!hasRedisConfig()) {
-      ok = !memoryRooms.has(code)
-      if (ok) memoryRooms.set(code, structuredClone(room))
-    } else {
-      ok = await redis().set(roomKey(code), room, { ex: ROOM_TTL_SECONDS, nx: true })
-    }
+    const ok = await redis().set(roomKey(code), room, { ex: ROOM_TTL_SECONDS, nx: true })
     if (ok) {
       await addChat(code, systemMessage(`${name} opened the portal. Share code ${code}.`))
       return { room, playerId: player.id, side }
@@ -150,12 +110,6 @@ export function systemMessage(text: string): ChatMessage {
 }
 
 export async function addChat(code: string, message: ChatMessage) {
-  if (!hasRedisConfig()) {
-    const chat = memoryChats.get(code) ?? []
-    chat.push(message)
-    memoryChats.set(code, chat.slice(-MAX_CHAT))
-    return
-  }
   const r = redis()
   const p = r.pipeline()
   p.rpush(chatKey(code), message)
@@ -165,20 +119,6 @@ export async function addChat(code: string, message: ChatMessage) {
 }
 
 export async function getPublicRoom(code: string, playerId?: string | null): Promise<PublicRoom | null> {
-  if (!hasRedisConfig()) {
-    const room = memoryRooms.get(code)
-    if (!room) return null
-    const chat = memoryChats.get(code) ?? []
-    const you: Seat = sideForPlayer(room, playerId) ?? 'spectator'
-    if (you !== 'spectator') memorySeen.set(seenKey(code, you), Date.now())
-    const seenW = memorySeen.get(seenKey(code, 'w'))
-    const seenB = memorySeen.get(seenKey(code, 'b'))
-    return toPublic(room, chat, {
-      w: you === 'w' || (seenW !== undefined && Date.now() - seenW < PRESENCE_TTL_SECONDS * 1000),
-      b: you === 'b' || (seenB !== undefined && Date.now() - seenB < PRESENCE_TTL_SECONDS * 1000),
-    }, you)
-  }
-
   const r = redis()
   const p = r.pipeline()
   p.get<StoredRoom>(roomKey(code))

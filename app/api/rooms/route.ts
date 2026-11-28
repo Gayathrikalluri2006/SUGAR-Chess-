@@ -8,8 +8,7 @@ export async function POST(req: Request) {
   try {
     const { room, playerId, side: seat } = await createRoom(name, side)
     return NextResponse.json({ code: room.code, playerId, side: seat })
-  } catch (error) {
-    console.error('Could not create room:', error)
+  } catch {
     return NextResponse.json({ error: 'Could not create room' }, { status: 500 })
   }
 }
